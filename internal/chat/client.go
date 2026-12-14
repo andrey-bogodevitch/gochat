@@ -17,17 +17,18 @@ type client struct {
 func (c *client) read() {
 	defer c.socket.Close()
 	for {
-		_, msg, err := c.socket.ReadMessage()
+		_, data, err := c.socket.ReadMessage()
 		if err != nil {
 			return
 		}
-		message := Message{UserID: c.userID}
-		err = json.Unmarshal(msg, &message)
-		if err != nil {
+		var incoming struct {
+			Text string `json:"text"`
+		}
+		if err := json.Unmarshal(data, &incoming); err != nil {
 			log.Println(err)
 			continue
 		}
-		c.room.forward <- message
+		c.room.forward <- Message{Text: incoming.Text, UserID: c.userID}
 	}
 }
 

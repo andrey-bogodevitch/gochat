@@ -1,8 +1,9 @@
-<html>
+<!DOCTYPE html>
+<html lang="en">
 <head>
+    <meta charset="utf-8">
     <title>Chat</title>
     <style>
-
         input {
             display: block;
         }
@@ -10,7 +11,6 @@
         ul {
             list-style: none;
         }
-
     </style>
 </head>
 <body>
@@ -21,55 +21,40 @@
     <input type="submit" value="Send"/>
 </form>
 
-<script src="//ajax.googleapis.com/ajax/libs/jquery/1.11.1/jquery.min.js"></script>
 <script>
+    const form = document.getElementById("chatbox");
+    const msgBox = form.querySelector("textarea");
+    const messages = document.getElementById("messages");
+    let socket = null;
 
-    let userID = 0
-    $(function () {
-
-        var socket = null;
-        var msgBox = $("#chatbox textarea");
-        var messages = $("#messages");
-
-        $("#chatbox").submit(function () {
-
-            if (!msgBox.val()) return false;
-            if (!socket) {
-                alert("Error: There is no socket connection.");
-                return false;
-            }
-            const roomID = 4
-            const data = JSON.stringify({
-                text: msgBox.val(),
-                room_id: roomID,
-                user_id: userID
-            })
-
-            socket.send(data);
-            msgBox.val("");
-            return false;
-
-        });
-
-        if (!window["WebSocket"]) {
-            alert("Error: Your browser does not support web sockets.")
-        } else {
-            socket = new WebSocket("ws://{{.Host}}/room");
-            socket.onclose = function () {
-                alert("Connection has been closed.");
-            }
-            socket.onmessage = function (e) {
-                console.log(e.data)
-                console.log(e.data.text)
-                const data = JSON.parse(e.data)
-                const text = `user${data.user_id}: ${data.text}`
-                messages.append($("<li>").text(text));
-                userID = data.user_id
-            }
+    form.addEventListener("submit", function (event) {
+        event.preventDefault();
+        if (!msgBox.value) {
+            return;
         }
-
+        if (!socket) {
+            alert("Error: There is no socket connection.");
+            return;
+        }
+        socket.send(JSON.stringify({text: msgBox.value}));
+        msgBox.value = "";
     });
 
+    if (!window.WebSocket) {
+        alert("Error: Your browser does not support web sockets.");
+    } else {
+        const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+        socket = new WebSocket(protocol + "//" + location.host + "/room");
+        socket.onclose = function () {
+            alert("Connection has been closed.");
+        };
+        socket.onmessage = function (event) {
+            const data = JSON.parse(event.data);
+            const item = document.createElement("li");
+            item.textContent = "user" + data.user_id + ": " + data.text;
+            messages.appendChild(item);
+        };
+    }
 </script>
 </body>
 </html>

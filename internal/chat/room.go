@@ -7,11 +7,12 @@ import (
 	"net/http"
 
 	"github.com/gorilla/websocket"
+
+	"gochat/internal/config"
 )
 
 type Message struct {
 	Text   string `json:"text"`
-	RoomID int    `json:"room_id"`
 	UserID int    `json:"user_id"`
 }
 
@@ -35,15 +36,27 @@ type Room struct {
 
 	// history is replayed to every client that joins.
 	history []Message
+
+	upgrader          websocket.Upgrader
+	messageBufferSize int
+	historyLimit      int
+	maxMessageSize    int64
 }
 
 // NewRoom creates a new chat room.
-func NewRoom() *Room {
+func NewRoom(cfg config.Chat) *Room {
 	return &Room{
 		forward: make(chan Message),
 		join:    make(chan *client),
 		leave:   make(chan *client),
 		clients: make(map[*client]bool),
+		upgrader: websocket.Upgrader{
+			ReadBufferSize:  cfg.SocketBufferSize,
+			WriteBufferSize: cfg.SocketBufferSize,
+		},
+		messageBufferSize: cfg.MessageBufferSize,
+		historyLimit:      cfg.HistoryLimit,
+		maxMessageSize:    cfg.MaxMessageSize,
 	}
 }
 
@@ -53,48 +66,53 @@ func (r *Room) Run() {
 		case client := <-r.join:
 			r.clients[client] = true
 			for _, message := range r.history {
-				client.receive <- message
+				deliver(client, message)
 			}
 			for c := range r.clients {
-				c.receive <- Message{Text: "join", UserID: client.userID}
+				deliver(c, Message{Text: "join", UserID: client.userID})
 			}
 
 		case client := <-r.leave:
 			delete(r.clients, client)
 			for c := range r.clients {
-				c.receive <- Message{Text: "left the chat", UserID: client.userID}
+				deliver(c, Message{Text: "left the chat", UserID: client.userID})
 			}
 			close(client.receive)
 		case msg := <-r.forward:
 			for c := range r.clients {
-				c.receive <- msg
+				deliver(c, msg)
 			}
 			r.history = append(r.history, msg)
+			if len(r.history) > r.historyLimit {
+				r.history = r.history[1:]
+			}
 		}
 	}
 }
 
-const (
-	socketBufferSize  = 1024
-	messageBufferSize = 256
-)
-
-var upgrader = &websocket.Upgrader{ReadBufferSize: socketBufferSize, WriteBufferSize: socketBufferSize}
+// deliver drops the message instead of blocking the room when a client is not reading fast enough.
+func deliver(c *client, msg Message) {
+	select {
+	case c.receive <- msg:
+	default:
+	}
+}
 
 func (r *Room) ServeHTTP(w http.ResponseWriter, req *http.Request) {
-	socket, err := upgrader.Upgrade(w, req, nil)
+	socket, err := r.upgrader.Upgrade(w, req, nil)
 	if err != nil {
-		log.Fatal("ServeHTTP:", err)
+		log.Println("upgrade:", err)
 		return
 	}
+	socket.SetReadLimit(r.maxMessageSize)
 	client := &client{
 		socket:  socket,
-		receive: make(chan Message, messageBufferSize),
+		receive: make(chan Message, r.messageBufferSize),
 		room:    r,
 		userID:  rand.Intn(10000) + 1,
 	}
+	go client.write()
 	r.join <- client
 	defer func() { r.leave <- client }()
-	go client.write()
 	client.read()
 }

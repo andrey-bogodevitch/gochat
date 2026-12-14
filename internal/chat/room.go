@@ -1,4 +1,4 @@
-package main
+package chat
 
 import (
 	"encoding/json"
@@ -20,8 +20,7 @@ func (m Message) Bytes() []byte {
 	return b
 }
 
-type room struct {
-
+type Room struct {
 	// clients holds all current clients in this room.
 	clients map[*client]bool
 
@@ -33,12 +32,14 @@ type room struct {
 
 	// forward is a channel that holds incoming messages that should be forwarded to the other clients.
 	forward chan Message
+
+	// history is replayed to every client that joins.
+	history []Message
 }
 
-// newRoom create a new chat room
-
-func newRoom() *room {
-	return &room{
+// NewRoom creates a new chat room.
+func NewRoom() *Room {
+	return &Room{
 		forward: make(chan Message),
 		join:    make(chan *client),
 		leave:   make(chan *client),
@@ -46,14 +47,12 @@ func newRoom() *room {
 	}
 }
 
-var messages []Message
-
-func (r *room) run() {
+func (r *Room) Run() {
 	for {
 		select {
 		case client := <-r.join:
 			r.clients[client] = true
-			for _, message := range messages {
+			for _, message := range r.history {
 				client.receive <- message
 			}
 			for c := range r.clients {
@@ -70,7 +69,7 @@ func (r *room) run() {
 			for c := range r.clients {
 				c.receive <- msg
 			}
-			messages = append(messages, msg)
+			r.history = append(r.history, msg)
 		}
 	}
 }
@@ -82,7 +81,7 @@ const (
 
 var upgrader = &websocket.Upgrader{ReadBufferSize: socketBufferSize, WriteBufferSize: socketBufferSize}
 
-func (r *room) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+func (r *Room) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	socket, err := upgrader.Upgrade(w, req, nil)
 	if err != nil {
 		log.Fatal("ServeHTTP:", err)

@@ -1,4 +1,4 @@
-package main
+package chat
 
 import (
 	"encoding/json"
@@ -11,7 +11,7 @@ type client struct {
 	userID  int
 	socket  *websocket.Conn
 	receive chan Message
-	room    *room
+	room    *Room
 }
 
 func (c *client) read() {

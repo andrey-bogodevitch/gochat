@@ -16,7 +16,7 @@ Branch: `feature/team-chat`
 - [x] Task 7: Private attachment storage and multipart creation — file validation, auth, quota tests passed
 - [x] Task 8: Chat REST API — HTTP conversation/message/multipart/authorization/origin tests passed
 - [x] Task 9: Authenticated realtime hub, presence and typing — websocket delivery, presence, typing, disconnect/auth tests passed
-- [ ] Task 10: Server composition, SPA hosting and graceful shutdown
+- [x] Task 10: Server composition, SPA hosting and graceful shutdown — full backend `go vet ./... && go test -race ./...` passed; legacy in-memory room removed
 - [ ] Task 11: React scaffold, typed API and authentication
 - [ ] Task 12: React administration
 - [ ] Task 13: Conversation navigation, history and reconnect sync

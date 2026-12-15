@@ -20,7 +20,6 @@ const validYAML = `
 server:
   addr: ":9090"
   read_header_timeout: 3s
-  template: web/templates/chat.html
   web_root: web/dist
   public_url: http://localhost:9090
   secure_cookies: false
@@ -37,7 +36,6 @@ storage:
 chat:
   socket_buffer_size: 512
   message_buffer_size: 64
-  history_limit: 10
   max_message_size: 2048
   page_size: 50
   typing_timeout: 5s
@@ -48,7 +46,7 @@ func TestLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Server.Addr != ":9090" || cfg.Server.Template != "web/templates/chat.html" || cfg.Server.PublicURL != "http://localhost:9090" {
+	if cfg.Server.Addr != ":9090" || cfg.Server.PublicURL != "http://localhost:9090" {
 		t.Fatalf("server = %+v", cfg.Server)
 	}
 	if time.Duration(cfg.Server.ReadHeaderTimeout) != 3*time.Second {
@@ -63,7 +61,7 @@ func TestLoad(t *testing.T) {
 	if cfg.Storage.MaxFilesPerMessage != 5 || cfg.Storage.MaxFileSize != 10*1024*1024 || cfg.Storage.UserQuota != 1024*1024*1024 {
 		t.Fatalf("storage = %+v", cfg.Storage)
 	}
-	if cfg.Chat.PageSize != 50 || time.Duration(cfg.Chat.TypingTimeout) != 5*time.Second {
+	if cfg.Chat.PageSize != 50 || time.Duration(cfg.Chat.TypingTimeout) != 5*time.Second || cfg.Chat.MaxMessageSize != 2048 {
 		t.Fatalf("chat = %+v", cfg.Chat)
 	}
 }
@@ -73,24 +71,15 @@ func TestLoadRejectsInvalidTeamChatConfig(t *testing.T) {
 		"missing addr": `
 server:
   read_header_timeout: 3s
-  template: chat.html
+  web_root: dist
+  public_url: http://localhost
 `,
 		"bad duration": `
 server:
   addr: ":9090"
   read_header_timeout: five
-  template: chat.html
-`,
-		"zero limit": `
-server:
-  addr: ":9090"
-  read_header_timeout: 3s
-  template: chat.html
-chat:
-  socket_buffer_size: 512
-  message_buffer_size: 64
-  history_limit: 0
-  max_message_size: 2048
+  web_root: dist
+  public_url: http://localhost
 `,
 		"bad byte size": `
 database:
@@ -130,6 +119,26 @@ server:
   public_url: http://localhost
 chat:
   page_size: 0
+  typing_timeout: 5s
+`,
+		"invalid public url": `
+database:
+  path: db
+auth:
+  session_ttl: 1h
+  invite_ttl: 1h
+storage:
+  uploads_dir: uploads
+  max_files_per_message: 5
+  max_file_size: 10MiB
+  user_quota: 1GiB
+server:
+  addr: ":9090"
+  read_header_timeout: 3s
+  web_root: web/dist
+  public_url: not-a-url
+chat:
+  page_size: 50
   typing_timeout: 5s
 `,
 	}

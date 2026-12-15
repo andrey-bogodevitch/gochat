@@ -23,7 +23,6 @@ type Config struct {
 type Server struct {
 	Addr              string   `yaml:"addr"`
 	ReadHeaderTimeout Duration `yaml:"read_header_timeout"`
-	Template          string   `yaml:"template"`
 	WebRoot           string   `yaml:"web_root"`
 	PublicURL         string   `yaml:"public_url"`
 	SecureCookies     bool     `yaml:"secure_cookies"`
@@ -48,7 +47,6 @@ type Storage struct {
 type Chat struct {
 	SocketBufferSize  int      `yaml:"socket_buffer_size"`
 	MessageBufferSize int      `yaml:"message_buffer_size"`
-	HistoryLimit      int      `yaml:"history_limit"`
 	MaxMessageSize    int64    `yaml:"max_message_size"`
 	PageSize          int      `yaml:"page_size"`
 	TypingTimeout     Duration `yaml:"typing_timeout"`
@@ -116,8 +114,6 @@ func (c Config) Validate() error {
 		return errors.New("server.addr is required")
 	case c.Server.ReadHeaderTimeout <= 0:
 		return errors.New("server.read_header_timeout must be positive")
-	case c.Server.Template == "":
-		return errors.New("server.template is required")
 	case c.Server.WebRoot == "":
 		return errors.New("server.web_root is required")
 	case c.Server.PublicURL == "":
@@ -142,8 +138,6 @@ func (c Config) Validate() error {
 		return errors.New("chat.socket_buffer_size must be positive")
 	case c.Chat.MessageBufferSize <= 0:
 		return errors.New("chat.message_buffer_size must be positive")
-	case c.Chat.HistoryLimit <= 0:
-		return errors.New("chat.history_limit must be positive")
 	case c.Chat.MaxMessageSize <= 0:
 		return errors.New("chat.max_message_size must be positive")
 	case c.Chat.PageSize <= 0:

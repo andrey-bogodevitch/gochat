@@ -5,6 +5,8 @@ import (
 	"flag"
 	"log"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"gochat/internal/config"
@@ -29,7 +31,9 @@ func main() {
 		}
 		return
 	}
-	if err := server.Run(cfg); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := server.Run(ctx, cfg); err != nil {
 		log.Fatal("server:", err)
 	}
 }

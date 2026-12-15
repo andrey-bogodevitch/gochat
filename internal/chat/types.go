@@ -113,15 +113,16 @@ type Limits struct {
 type EventType string
 
 const (
-	EventMessageCreated  EventType = "message.created"
-	EventMessageUpdated  EventType = "message.updated"
-	EventMessageDeleted  EventType = "message.deleted"
-	EventReactionAdded   EventType = "reaction.added"
-	EventReactionRemoved EventType = "reaction.removed"
-	EventReadUpdated     EventType = "read.updated"
-	EventPresenceChanged EventType = "presence.changed"
-	EventTyping          EventType = "typing"
-	EventSessionRevoked  EventType = "session.revoked"
+	EventMessageCreated   EventType = "message.created"
+	EventMessageUpdated   EventType = "message.updated"
+	EventMessageDeleted   EventType = "message.deleted"
+	EventReactionAdded    EventType = "reaction.added"
+	EventReactionRemoved  EventType = "reaction.removed"
+	EventReadUpdated      EventType = "read.updated"
+	EventPresenceSnapshot EventType = "presence.snapshot"
+	EventPresenceChanged  EventType = "presence.changed"
+	EventTyping           EventType = "typing"
+	EventSessionRevoked   EventType = "session.revoked"
 )
 
 type Event struct {

@@ -15,7 +15,7 @@ Branch: `feature/team-chat`
   - Ruling: Tasks 5 and 6 share chat types and are committed together to keep every commit buildable.
 - [x] Task 7: Private attachment storage and multipart creation — file validation, auth, quota tests passed
 - [x] Task 8: Chat REST API — HTTP conversation/message/multipart/authorization/origin tests passed
-- [ ] Task 9: Authenticated realtime hub, presence and typing
+- [x] Task 9: Authenticated realtime hub, presence and typing — websocket delivery, presence, typing, disconnect/auth tests passed
 - [ ] Task 10: Server composition, SPA hosting and graceful shutdown
 - [ ] Task 11: React scaffold, typed API and authentication
 - [ ] Task 12: React administration

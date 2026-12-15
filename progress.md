@@ -7,7 +7,7 @@ Branch: `feature/team-chat`
 ## Task status
 
 - [x] Task 1: Configuration and SQLite foundation — `go vet ./...`, `go test -race ./internal/config ./internal/store` passed
-- [ ] Task 2: Authentication and administration service
+- [x] Task 2: Authentication and administration service — auth service + race tests passed
 - [ ] Task 3: SQLite authentication repository
 - [ ] Task 4: Auth/admin HTTP API and first-admin CLI
 - [ ] Task 5: Conversation, membership, history and read repository

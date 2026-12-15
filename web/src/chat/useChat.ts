@@ -140,6 +140,10 @@ export function useChat(selectedId: number, notifyRef: MutableRefObject<((messag
   }, [messages, selectedId, user, applyMarkerLocal])
 
   const handleMessage = useCallback((kind: 'created' | 'updated' | 'deleted', message: Message) => {
+    const known = conversationsRef.current.some((c) => c.id === message.conversation_id)
+    if (!known && kind === 'created') {
+      void refreshConversations()
+    }
     setConversations((prev) => prev.map((c) => {
       if (c.id !== message.conversation_id) return c
       let unread = c.unread_count
@@ -164,7 +168,7 @@ export function useChat(selectedId: number, notifyRef: MutableRefObject<((messag
     } else {
       setMessages((prev) => mergeMessages(prev, [message]))
     }
-  }, [user])
+  }, [refreshConversations, user])
 
   const handleEvent = useCallback((event: EventEnvelope) => {
     switch (event.type) {

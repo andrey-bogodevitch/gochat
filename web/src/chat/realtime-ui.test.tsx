@@ -32,6 +32,7 @@ describe('presence, typing, unread and notifications', () => {
     const user = userEvent.setup()
     renderApp('/chat/general')
     await screen.findByRole('heading', { name: 'Общая комната' })
+    await waitFor(() => expect(mockSockets()[0]).toBeTruthy())
     const socket = mockSockets()[0]
     socket.emitMessage({ id: 'p1', type: 'presence.snapshot', timestamp: '', payload: { user_ids: [1, 2] } })
     expect((await screen.findAllByLabelText('Bob: онлайн')).length).toBeGreaterThan(0)
@@ -70,6 +71,7 @@ describe('presence, typing, unread and notifications', () => {
       constructor(public title: string, public options?: NotificationOptions) { created.push(this) }
     }
     vi.stubGlobal('Notification', FakeNotification)
+    vi.spyOn(window, 'focus').mockImplementation(() => {})
     let hidden = true
     vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
     const conversations: Conversation[] = [generalConversation(), directConversation(2, members[1])]

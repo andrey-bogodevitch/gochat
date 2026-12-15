@@ -24,7 +24,8 @@ Branch: `feature/team-chat`
 - [x] Task 15: Attachments and reactions UI — upload/draft-loss/attachment/reaction idempotency tests passed
 - [x] Task 16: Presence, typing, unread/read and hidden-tab notification tests passed
   - Ruling: Tasks 11–16 share the React app entrypoints and test utilities, so they are committed together to keep every commit buildable.
-- [ ] Task 17: End-to-end acceptance, operations and final review
+- [x] Task 17: End-to-end acceptance and operations — Playwright 3/3 passed; full Go tests, Vitest 16/16 and production build passed
+  - Final whole-branch review pending.
 
 ## Execution log
 

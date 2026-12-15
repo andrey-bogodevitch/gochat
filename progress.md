@@ -1,0 +1,30 @@
+# Delivery progress — Team Chat
+
+Plan: `docs/superpowers/plans/2026-12-15-team-chat.md`
+Spec: `docs/superpowers/specs/2026-12-15-team-chat-design.md`
+Branch: `feature/team-chat`
+
+## Task status
+
+- [x] Task 1: Configuration and SQLite foundation — `go vet ./...`, `go test -race ./internal/config ./internal/store` passed
+- [ ] Task 2: Authentication and administration service
+- [ ] Task 3: SQLite authentication repository
+- [ ] Task 4: Auth/admin HTTP API and first-admin CLI
+- [ ] Task 5: Conversation, membership, history and read repository
+- [ ] Task 6: Message commands, reactions and post-commit events
+- [ ] Task 7: Private attachment storage and multipart creation
+- [ ] Task 8: Chat REST API
+- [ ] Task 9: Authenticated realtime hub, presence and typing
+- [ ] Task 10: Server composition, SPA hosting and graceful shutdown
+- [ ] Task 11: React scaffold, typed API and authentication
+- [ ] Task 12: React administration
+- [ ] Task 13: Conversation navigation, history and reconnect sync
+- [ ] Task 14: Composer, safe Markdown, edit/delete and replies
+- [ ] Task 15: Attachments and reactions UI
+- [ ] Task 16: Presence, typing, unread/read and notifications
+- [ ] Task 17: End-to-end acceptance, operations and final review
+
+## Execution log
+
+- Branch created from `master`; existing `.gitignore` and `AGENTS.md` left untouched.
+- Pre-flight: plan interfaces reviewed; no blocking conflict.

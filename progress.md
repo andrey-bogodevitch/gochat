@@ -10,8 +10,9 @@ Branch: `feature/team-chat`
 - [x] Task 2: Authentication and administration service — auth service + race tests passed
 - [x] Task 3: SQLite authentication repository — service against real SQLite, race tests passed
 - [x] Task 4: Auth/admin HTTP API and first-admin CLI — auth/http tests and bootstrap CLI tests passed
-- [ ] Task 5: Conversation, membership, history and read repository
-- [ ] Task 6: Message commands, reactions and post-commit events
+- [x] Task 5: Conversation, membership, history and read repository — SQLite integration/race tests passed
+- [x] Task 6: Message commands, reactions and post-commit events — real SQLite service tests, idempotency concurrency passed
+  - Ruling: Tasks 5 and 6 share chat types and are committed together to keep every commit buildable.
 - [ ] Task 7: Private attachment storage and multipart creation
 - [ ] Task 8: Chat REST API
 - [ ] Task 9: Authenticated realtime hub, presence and typing

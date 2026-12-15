@@ -34,10 +34,10 @@ func TestRoomReplaysLatestHistory(t *testing.T) {
 	go r.Run()
 
 	for i := 0; i < testHistoryLimit+5; i++ {
-		r.forward <- Message{Text: fmt.Sprintf("m%d", i), UserID: 1}
+		r.forward <- LegacyMessage{Text: fmt.Sprintf("m%d", i), UserID: 1}
 	}
 
-	c := &client{receive: make(chan Message, testMessageBuffer), userID: 2, room: r}
+	c := &client{receive: make(chan LegacyMessage, testMessageBuffer), userID: 2, room: r}
 	r.join <- c
 	defer func() { r.leave <- c }()
 
@@ -57,13 +57,13 @@ func TestRoomDoesNotBlockOnSlowClient(t *testing.T) {
 	r := testRoom()
 	go r.Run()
 
-	slow := &client{receive: make(chan Message, 1), userID: 1, room: r}
+	slow := &client{receive: make(chan LegacyMessage, 1), userID: 1, room: r}
 	r.join <- slow
 	defer func() { r.leave <- slow }()
 
 	done := make(chan struct{})
 	go func() {
-		r.forward <- Message{Text: "while slow"}
+		r.forward <- LegacyMessage{Text: "while slow"}
 		close(done)
 	}()
 
@@ -99,7 +99,7 @@ func TestReadIgnoresClientUserID(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var msg Message
+		var msg LegacyMessage
 		if err := json.Unmarshal(data, &msg); err != nil {
 			t.Fatal(err)
 		}

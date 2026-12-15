@@ -11,12 +11,12 @@ import (
 	"gochat/internal/config"
 )
 
-type Message struct {
+type LegacyMessage struct {
 	Text   string `json:"text"`
 	UserID int    `json:"user_id"`
 }
 
-func (m Message) Bytes() []byte {
+func (m LegacyMessage) Bytes() []byte {
 	b, _ := json.Marshal(m)
 	return b
 }
@@ -32,10 +32,10 @@ type Room struct {
 	leave chan *client
 
 	// forward is a channel that holds incoming messages that should be forwarded to the other clients.
-	forward chan Message
+	forward chan LegacyMessage
 
 	// history is replayed to every client that joins.
-	history []Message
+	history []LegacyMessage
 
 	upgrader          websocket.Upgrader
 	messageBufferSize int
@@ -46,7 +46,7 @@ type Room struct {
 // NewRoom creates a new chat room.
 func NewRoom(cfg config.Chat) *Room {
 	return &Room{
-		forward: make(chan Message),
+		forward: make(chan LegacyMessage),
 		join:    make(chan *client),
 		leave:   make(chan *client),
 		clients: make(map[*client]bool),
@@ -69,13 +69,13 @@ func (r *Room) Run() {
 				deliver(client, message)
 			}
 			for c := range r.clients {
-				deliver(c, Message{Text: "join", UserID: client.userID})
+				deliver(c, LegacyMessage{Text: "join", UserID: client.userID})
 			}
 
 		case client := <-r.leave:
 			delete(r.clients, client)
 			for c := range r.clients {
-				deliver(c, Message{Text: "left the chat", UserID: client.userID})
+				deliver(c, LegacyMessage{Text: "left the chat", UserID: client.userID})
 			}
 			close(client.receive)
 		case msg := <-r.forward:
@@ -91,7 +91,7 @@ func (r *Room) Run() {
 }
 
 // deliver drops the message instead of blocking the room when a client is not reading fast enough.
-func deliver(c *client, msg Message) {
+func deliver(c *client, msg LegacyMessage) {
 	select {
 	case c.receive <- msg:
 	default:
@@ -107,7 +107,7 @@ func (r *Room) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	socket.SetReadLimit(r.maxMessageSize)
 	client := &client{
 		socket:  socket,
-		receive: make(chan Message, r.messageBufferSize),
+		receive: make(chan LegacyMessage, r.messageBufferSize),
 		room:    r,
 		userID:  rand.Intn(10000) + 1,
 	}

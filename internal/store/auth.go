@@ -114,6 +114,9 @@ func (r *AuthRepo) RegisterWithInvite(ctx context.Context, inviteHash, passwordH
 	if n, _ := res.RowsAffected(); n != 1 {
 		return auth.User{}, auth.ErrInvalidInvite
 	}
+	if err := joinGeneralTx(ctx, tx, userID, now); err != nil {
+		return auth.User{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return auth.User{}, err
 	}
@@ -140,6 +143,9 @@ func (r *AuthRepo) CreateInitialAdmin(ctx context.Context, login, displayName st
 	}
 	id, err := res.LastInsertId()
 	if err != nil {
+		return auth.User{}, err
+	}
+	if err := joinGeneralTx(ctx, tx, id, now); err != nil {
 		return auth.User{}, err
 	}
 	if err := tx.Commit(); err != nil {

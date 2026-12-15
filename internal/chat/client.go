@@ -10,7 +10,7 @@ import (
 type client struct {
 	userID  int
 	socket  *websocket.Conn
-	receive chan Message
+	receive chan LegacyMessage
 	room    *Room
 }
 
@@ -28,7 +28,7 @@ func (c *client) read() {
 			log.Println(err)
 			continue
 		}
-		c.room.forward <- Message{Text: incoming.Text, UserID: c.userID}
+		c.room.forward <- LegacyMessage{Text: incoming.Text, UserID: c.userID}
 	}
 }
 

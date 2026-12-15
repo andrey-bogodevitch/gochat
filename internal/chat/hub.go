@@ -16,14 +16,16 @@ import (
 )
 
 type Hub struct {
-	mu             sync.Mutex
-	conns          map[int64]map[*wsConn]struct{}
-	service        *Service
-	writeBuffer    int
-	maxMessageSize int64
+	mu              sync.Mutex
+	conns           map[int64]map[*wsConn]struct{}
+	service         *Service
+	writeBuffer     int
+	maxMessageSize  int64
+	publicURL       string
+	validateSession func(ctx context.Context, rawToken string) error
 }
 
-func NewHub(service *Service, writeBuffer int, maxMessageSize int64) *Hub {
+func NewHub(service *Service, writeBuffer int, maxMessageSize int64, publicURL ...string) *Hub {
 	if writeBuffer <= 0 {
 		writeBuffer = 16
 	}
@@ -31,15 +33,31 @@ func NewHub(service *Service, writeBuffer int, maxMessageSize int64) *Hub {
 		maxMessageSize = 4096
 	}
 	h := &Hub{
-		conns:          map[int64]map[*wsConn]struct{}{},
-		service:        service,
-		writeBuffer:    writeBuffer,
-		maxMessageSize: maxMessageSize,
+		conns:           map[int64]map[*wsConn]struct{}{},
+		service:         service,
+		writeBuffer:     writeBuffer,
+		maxMessageSize:  maxMessageSize,
+		validateSession: nil,
+	}
+	if len(publicURL) > 0 {
+		h.publicURL = strings.TrimRight(publicURL[0], "/")
 	}
 	if service != nil {
 		service.publisher = h
 	}
 	return h
+}
+
+func (h *Hub) SetPublicURL(publicURL string) {
+	h.mu.Lock()
+	h.publicURL = strings.TrimRight(publicURL, "/")
+	h.mu.Unlock()
+}
+
+func (h *Hub) SetSessionValidator(validate func(ctx context.Context, rawToken string) error) {
+	h.mu.Lock()
+	h.validateSession = validate
+	h.mu.Unlock()
 }
 
 func (h *Hub) Run(ctx context.Context) error {
@@ -176,10 +194,40 @@ func (h *Hub) unregister(c *wsConn) {
 }
 
 func (h *Hub) Connect(ctx context.Context, userID int64, socket *websocket.Conn) error {
+	session, hasSession := auth.SessionFromContext(ctx)
+	h.mu.Lock()
+	validate := h.validateSession
+	h.mu.Unlock()
+	if hasSession && validate != nil && session.RawToken != "" {
+		if err := validate(ctx, session.RawToken); err != nil {
+			_ = socket.Close()
+			return err
+		}
+	}
+	if hasSession && !session.ExpiresAt.IsZero() && !time.Now().UTC().Before(session.ExpiresAt) {
+		_ = socket.Close()
+		return auth.ErrInvalidCredentials
+	}
 	conn := newWSConn(h, userID, socket, h.writeBuffer)
+	if hasSession {
+		conn.tokenHash = string(session.TokenHash)
+		conn.expiresAt = session.ExpiresAt
+	}
 	socket.SetReadLimit(h.maxMessageSize)
 	h.register(conn)
+	if hasSession && !session.ExpiresAt.IsZero() {
+		conn.expiryTimer = time.AfterFunc(time.Until(session.ExpiresAt), conn.close)
+	}
 	go conn.writeLoop()
+	// Re-check after registration to close a deactivation that raced the handshake.
+	if hasSession && validate != nil && session.RawToken != "" {
+		recheckCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		err := validate(recheckCtx, session.RawToken)
+		cancel()
+		if err != nil {
+			conn.close()
+		}
+	}
 	conn.readLoop(ctx)
 	conn.close()
 	return nil
@@ -190,6 +238,23 @@ func (h *Hub) DisconnectUser(userID int64) {
 	var conns []*wsConn
 	for c := range h.conns[userID] {
 		conns = append(conns, c)
+	}
+	h.mu.Unlock()
+	for _, c := range conns {
+		c.close()
+	}
+}
+
+func (h *Hub) DisconnectSession(tokenHash []byte) {
+	key := string(tokenHash)
+	h.mu.Lock()
+	var conns []*wsConn
+	for _, set := range h.conns {
+		for c := range set {
+			if c.tokenHash == key {
+				conns = append(conns, c)
+			}
+		}
 	}
 	h.mu.Unlock()
 	for _, c := range conns {
@@ -211,6 +276,21 @@ func (h *Hub) closeAll() {
 	}
 }
 
+func originAllowed(r *http.Request, origin, publicURL string) bool {
+	if publicURL != "" && strings.EqualFold(strings.TrimRight(origin, "/"), strings.TrimRight(publicURL, "/")) {
+		return true
+	}
+	parsed, err := url.Parse(origin)
+	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
+		return false
+	}
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	return strings.EqualFold(parsed.Scheme+"://"+parsed.Host, scheme+"://"+r.Host)
+}
+
 func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request) {
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
@@ -218,13 +298,10 @@ func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if origin := r.Header.Get("Origin"); origin != "" {
-		parsed, err := url.Parse(origin)
-		scheme := "http"
-		if r.TLS != nil {
-			scheme = "https"
-		}
-		if err != nil || parsed.Scheme == "" || parsed.Host == "" ||
-			!strings.EqualFold(parsed.Scheme+"://"+parsed.Host, scheme+"://"+r.Host) {
+		h.mu.Lock()
+		publicURL := h.publicURL
+		h.mu.Unlock()
+		if !originAllowed(r, origin, publicURL) {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}

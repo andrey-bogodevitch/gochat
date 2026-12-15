@@ -44,8 +44,12 @@ func newHubTestEnv(t *testing.T) *hubTestEnv {
 		PageSize: 50, MaxMessageBytes: 4096, MaxFilesPerMessage: 5,
 		MaxFileSize: 10 << 20, UserQuota: 1 << 30, TypingTimeout: 5 * time.Second,
 	})
-	hub := chat.NewHub(chatSvc, 8, 4096)
+	hub := chat.NewHub(chatSvc, 8, 4096, "https://example.com")
 	authSvc := auth.NewService(authRepo, hub, auth.ServiceConfig{SessionTTL: time.Hour, InviteTTL: time.Hour})
+	hub.SetSessionValidator(func(ctx context.Context, rawToken string) error {
+		_, err := authSvc.Authenticate(ctx, rawToken)
+		return err
+	})
 	admin, err := authSvc.BootstrapAdmin(ctx, "admin", "Admin", "correct horse battery")
 	if err != nil {
 		t.Fatal(err)
@@ -220,6 +224,26 @@ func TestHubPresenceTypingAndDisconnect(t *testing.T) {
 		}
 	}
 
+	// Logout revokes the live websocket for that session only.
+	adminCookie2 := hubLoginCookie(t, env, "admin")
+	adminConn2 := dialHub(t, env, adminCookie2)
+	if err := env.authService.Logout(context.Background(), adminCookie2.Value); err != nil {
+		t.Fatal(err)
+	}
+	if err := adminConn2.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	closed := false
+	for {
+		if _, _, err := adminConn2.ReadMessage(); err != nil {
+			closed = true
+			break
+		}
+	}
+	if !closed {
+		t.Fatal("logged-out websocket stayed open")
+	}
+
 	// Unauthenticated and cross-origin websocket requests are refused.
 	wsURL := "ws" + strings.TrimPrefix(env.server.URL, "http") + "/ws"
 	if _, resp, err := websocket.DefaultDialer.Dial(wsURL, nil); err == nil || resp == nil || resp.StatusCode != http.StatusUnauthorized {
@@ -231,4 +255,12 @@ func TestHubPresenceTypingAndDisconnect(t *testing.T) {
 	if _, resp, err := websocket.DefaultDialer.Dial(wsURL, header); err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("bad origin dial err=%v resp=%v", err, resp)
 	}
+	proxyHeader := http.Header{}
+	proxyHeader.Set("Cookie", adminCookie.String())
+	proxyHeader.Set("Origin", "https://example.com")
+	proxyConn, _, err := websocket.DefaultDialer.Dial(wsURL, proxyHeader)
+	if err != nil {
+		t.Fatalf("proxy origin websocket failed: %v", err)
+	}
+	proxyConn.Close()
 }

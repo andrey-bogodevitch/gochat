@@ -144,31 +144,43 @@ func (s *Service) Login(ctx context.Context, login, password string) (string, Us
 }
 
 func (s *Service) Authenticate(ctx context.Context, rawSessionToken string) (User, error) {
+	user, _, err := s.AuthenticateSession(ctx, rawSessionToken)
+	return user, err
+}
+
+func (s *Service) AuthenticateSession(ctx context.Context, rawSessionToken string) (User, Session, error) {
 	if strings.TrimSpace(rawSessionToken) == "" {
-		return User{}, ErrInvalidCredentials
+		return User{}, Session{}, ErrInvalidCredentials
 	}
-	_, user, err := s.repo.SessionUser(ctx, hashToken(rawSessionToken), s.now().UTC())
+	session, user, err := s.repo.SessionUser(ctx, hashToken(rawSessionToken), s.now().UTC())
 	if err != nil {
 		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrValidation) || errors.Is(err, ErrInvalidCredentials) {
-			return User{}, ErrInvalidCredentials
+			return User{}, Session{}, ErrInvalidCredentials
 		}
-		return User{}, err
+		return User{}, Session{}, err
 	}
 	if !user.Active {
-		return User{}, ErrInvalidCredentials
+		return User{}, Session{}, ErrInvalidCredentials
 	}
-	return user, nil
+	return user, session, nil
 }
 
 func (s *Service) Logout(ctx context.Context, rawSessionToken string) error {
 	if strings.TrimSpace(rawSessionToken) == "" {
 		return nil
 	}
-	err := s.repo.RevokeSession(ctx, hashToken(rawSessionToken))
+	hash := hashToken(rawSessionToken)
+	err := s.repo.RevokeSession(ctx, hash)
 	if errors.Is(err, ErrNotFound) {
 		return nil
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	if notifier, ok := s.notifier.(interface{ DisconnectSession(tokenHash []byte) }); ok {
+		notifier.DisconnectSession(hash)
+	}
+	return nil
 }
 
 func (s *Service) ChangePassword(ctx context.Context, userID int64, currentRawToken, oldPassword, newPassword string) error {
@@ -190,7 +202,15 @@ func (s *Service) ChangePassword(ctx context.Context, userID int64, currentRawTo
 	if err != nil {
 		return err
 	}
-	return s.repo.UpdatePasswordAndRevokeSessions(ctx, userID, newHash, hashToken(currentRawToken))
+	if err := s.repo.UpdatePasswordAndRevokeSessions(ctx, userID, newHash, hashToken(currentRawToken)); err != nil {
+		return err
+	}
+	// Other sessions are revoked; closing all sockets also forces the current tab
+	// to reconnect using its still-valid session cookie.
+	if s.notifier != nil {
+		s.notifier.DisconnectUser(userID)
+	}
+	return nil
 }
 
 func (s *Service) requireAdmin(ctx context.Context, adminID int64) (User, error) {

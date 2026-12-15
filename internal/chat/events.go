@@ -24,7 +24,11 @@ func (s *Service) emit(ctx context.Context, kind EventType, conversationID int64
 		ID: newEventID(), Type: kind, ConversationID: conversationID,
 		Timestamp: s.now().UTC(), Payload: payload,
 	}
-	if err := s.publisher.Publish(ctx, event, recipients); err != nil {
+	publishCtx := context.Background()
+	if ctx != nil {
+		publishCtx = context.WithoutCancel(ctx)
+	}
+	if err := s.publisher.Publish(publishCtx, event, recipients); err != nil {
 		log.Printf("realtime publish %s: %v", kind, err)
 	}
 }

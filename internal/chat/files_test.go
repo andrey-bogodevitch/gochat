@@ -117,6 +117,9 @@ func TestAttachmentAuthorizationAndQuota(t *testing.T) {
 	if _, _, err := svc.OpenAttachment(ctx, carol.ID, directMsg.Attachments[0].ID); !errors.Is(err, chat.ErrNotFound) {
 		t.Fatalf("deleted attachment err = %v", err)
 	}
+	if _, err := fs.Open(ctx, att2.StorageKey); !os.IsNotExist(err) {
+		t.Fatalf("deleted attachment file still exists: %v", err)
+	}
 
 	att3, _ := fs.Save(ctx, admin.ID, "second.png", bytes.NewReader(payload))
 	if _, err := svc.CreateMessage(ctx, admin.ID, 1, chat.MessageInput{Attachments: []chat.Attachment{att3}}); !errors.Is(err, chat.ErrValidation) {

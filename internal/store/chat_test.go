@@ -89,6 +89,12 @@ func TestSQLiteConversations(t *testing.T) {
 	if _, err := chatRepo.Conversation(ctx, bob.ID, general.ID); err != nil {
 		t.Fatal(err)
 	}
+	if err := authRepo.DeactivateUser(ctx, admin.ID, bob.ID, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := chatRepo.CreateMessage(ctx, carol.ID, direct.ID, chat.MessageInput{Body: "blocked"}, "", 0, time.Now().UTC()); !errors.Is(err, chat.ErrForbidden) {
+		t.Fatalf("message to deactivated direct peer err = %v", err)
+	}
 }
 
 func TestSQLiteHistoryPagination(t *testing.T) {

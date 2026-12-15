@@ -308,9 +308,37 @@ func TestServiceSessionsAndPasswordChange(t *testing.T) {
 	}
 }
 
-type noteRecorder struct{ ids []int64 }
+type noteRecorder struct {
+	ids    []int64
+	hashes []string
+}
 
 func (n *noteRecorder) DisconnectUser(userID int64) { n.ids = append(n.ids, userID) }
+func (n *noteRecorder) DisconnectSession(hash []byte) {
+	n.hashes = append(n.hashes, string(hash))
+}
+
+func TestServiceRevokesNotifiedSessions(t *testing.T) {
+	ctx := context.Background()
+	repo := newFakeRepo()
+	notifier := &noteRecorder{}
+	svc := NewService(repo, notifier, ServiceConfig{SessionTTL: time.Hour, InviteTTL: time.Hour})
+	admin, _ := svc.BootstrapAdmin(ctx, "admin", "Admin", "correct horse battery")
+	s1, _, _, _ := svc.Login(ctx, "admin", "correct horse battery")
+	s2, _, _, _ := svc.Login(ctx, "admin", "correct horse battery")
+	if err := svc.Logout(ctx, s1); err != nil {
+		t.Fatal(err)
+	}
+	if len(notifier.hashes) != 1 || notifier.hashes[0] == "" {
+		t.Fatalf("logout notifications = %+v", notifier.hashes)
+	}
+	if err := svc.ChangePassword(ctx, admin.ID, s2, "correct horse battery", "another long password"); err != nil {
+		t.Fatal(err)
+	}
+	if len(notifier.ids) != 1 || notifier.ids[0] != admin.ID {
+		t.Fatalf("password change user notifications = %+v", notifier.ids)
+	}
+}
 
 func TestServiceAdministration(t *testing.T) {
 	ctx := context.Background()

@@ -98,8 +98,10 @@ export function useChat(selectedId: number, notifyRef: MutableRefObject<((messag
     setError('')
     chatApi.fetchHistory(selectedId, undefined, 50)
       .then((page) => {
-        if (cancelled) return
-        setMessages([...page.messages].reverse())
+        if (cancelled || selectedRef.current !== selectedId) return
+        // Merge instead of replacing: WebSocket events or optimistic sends may
+        // have arrived while the initial history request was in flight.
+        setMessages((prev) => mergeMessages(prev, page.messages))
         setNextBefore(page.next_before)
       })
       .catch((err) => {
@@ -165,6 +167,13 @@ export function useChat(selectedId: number, notifyRef: MutableRefObject<((messag
         }
       }
       setMessages((prev) => mergeMessages(prev, [message], tempId))
+    } else if (kind === 'deleted') {
+      setMessages((prev) => prev.map((m) => (
+        m.reply_to?.id === message.id
+          ? { ...m, reply_to: { ...m.reply_to, deleted: true, body: '' } }
+          : m
+      )))
+      setMessages((prev) => mergeMessages(prev, [message]))
     } else {
       setMessages((prev) => mergeMessages(prev, [message]))
     }
@@ -235,7 +244,11 @@ export function useChat(selectedId: number, notifyRef: MutableRefObject<((messag
     if (!id) return
     try {
       const page = await chatApi.fetchHistory(id, undefined, 50)
-      setMessages((prev) => mergeMessages(prev, page.messages))
+      if (selectedRef.current !== id) return
+      // Replace the real-message window so edits/deletes older than a single
+      // page cannot linger after reconnect; keep local optimistic entries.
+      setMessages((prev) => mergeMessages(prev.filter((m) => m.id < 0), page.messages))
+      setNextBefore(page.next_before)
     } catch {
       // Realtime reconnect will retry later.
     }
@@ -247,16 +260,23 @@ export function useChat(selectedId: number, notifyRef: MutableRefObject<((messag
     const pending = pendingRef.current.get(clientKey)
     if (!pending || pending.inFlight) return false
     pending.inFlight = true
-    setMessages((prev) => prev.map((m) => m.id === pending.tempId ? { ...m, status: 'sending' } : m))
+    if (selectedRef.current === pending.conversationID) {
+      setMessages((prev) => prev.map((m) => m.id === pending.tempId ? { ...m, status: 'sending' } : m))
+    }
     try {
       const { message } = await chatApi.createMessage(pending.conversationID, pending.input)
       pendingRef.current.delete(clientKey)
-      setMessages((prev) => mergeMessages(prev, [message], pending.tempId))
+      const current = selectedRef.current === pending.conversationID
+      if (current) {
+        setMessages((prev) => mergeMessages(prev, [message], pending.tempId))
+      }
       setConversations((prev) => prev.map((c) => c.id === message.conversation_id ? { ...c, last_message: message } : c))
       return true
     } catch (err) {
       pending.inFlight = false
-      setMessages((prev) => prev.map((m) => m.id === pending.tempId ? { ...m, status: 'error' } : m))
+      if (selectedRef.current === pending.conversationID) {
+        setMessages((prev) => prev.map((m) => m.id === pending.tempId ? { ...m, status: 'error' } : m))
+      }
       setError(errorText(err))
       return false
     }
@@ -308,9 +328,11 @@ export function useChat(selectedId: number, notifyRef: MutableRefObject<((messag
 
   const loadOlder = useCallback(async () => {
     if (!selectedId || nextBefore === undefined || loadingOlder) return
+    const targetID = selectedId
     setLoadingOlder(true)
     try {
-      const page = await chatApi.fetchHistory(selectedId, nextBefore, 50)
+      const page = await chatApi.fetchHistory(targetID, nextBefore, 50)
+      if (selectedRef.current !== targetID) return
       setMessages((prev) => mergeMessages(prev, page.messages))
       setNextBefore(page.next_before)
     } catch (err) {
@@ -321,34 +343,39 @@ export function useChat(selectedId: number, notifyRef: MutableRefObject<((messag
   }, [nextBefore, loadingOlder, selectedId])
 
   const editMessage = useCallback(async (messageID: number, body: string) => {
+    const targetID = selectedId
     try {
-      const { message } = await chatApi.updateMessage(messageID, selectedId, body)
-      setMessages((prev) => mergeMessages(prev, [message]))
-      setConversations((prev) => prev.map((c) => c.id === selectedId && c.last_message?.id === message.id ? { ...c, last_message: message } : c))
+      const { message } = await chatApi.updateMessage(messageID, targetID, body)
+      if (selectedRef.current === targetID) setMessages((prev) => mergeMessages(prev, [message]))
+      setConversations((prev) => prev.map((c) => c.id === message.conversation_id && c.last_message?.id === message.id ? { ...c, last_message: message } : c))
     } catch (err) {
       setError(errorText(err))
     }
   }, [selectedId])
 
   const deleteMessage = useCallback(async (messageID: number) => {
+    const targetID = selectedId
     try {
-      await chatApi.deleteMessage(messageID, selectedId)
+      await chatApi.deleteMessage(messageID, targetID)
       const now = new Date().toISOString()
-      setMessages((prev) => prev.map((m) => m.id === messageID ? { ...m, body: '', deleted_at: now, attachments: [], reactions: [] } : m))
+      if (selectedRef.current === targetID) {
+        setMessages((prev) => prev.map((m) => m.id === messageID ? { ...m, body: '', deleted_at: now, attachments: [], reactions: [] } : m))
+      }
     } catch (err) {
       setError(errorText(err))
     }
   }, [selectedId])
 
   const toggleReaction = useCallback(async (messageID: number, emoji: string) => {
+    const targetID = selectedId
     const message = messagesRef.current.find((m) => m.id === messageID)
     if (!message || !user) return
     const has = message.reactions.some((r) => r.user_id === user.id && r.emoji === emoji)
     try {
       const response = has
-        ? await chatApi.removeReaction(messageID, selectedId, emoji)
-        : await chatApi.addReaction(messageID, selectedId, emoji)
-      setMessages((prev) => mergeMessages(prev, [response.message]))
+        ? await chatApi.removeReaction(messageID, targetID, emoji)
+        : await chatApi.addReaction(messageID, targetID, emoji)
+      if (selectedRef.current === targetID) setMessages((prev) => mergeMessages(prev, [response.message]))
     } catch (err) {
       setError(errorText(err))
     }

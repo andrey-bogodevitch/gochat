@@ -10,12 +10,15 @@ import (
 )
 
 type wsConn struct {
-	hub       *Hub
-	userID    int64
-	socket    *websocket.Conn
-	send      chan []byte
-	done      chan struct{}
-	closeOnce sync.Once
+	hub         *Hub
+	userID      int64
+	socket      *websocket.Conn
+	send        chan []byte
+	done        chan struct{}
+	closeOnce   sync.Once
+	tokenHash   string
+	expiresAt   time.Time
+	expiryTimer *time.Timer
 }
 
 func newWSConn(hub *Hub, userID int64, socket *websocket.Conn, buffer int) *wsConn {
@@ -27,6 +30,9 @@ func newWSConn(hub *Hub, userID int64, socket *websocket.Conn, buffer int) *wsCo
 
 func (c *wsConn) close() {
 	c.closeOnce.Do(func() {
+		if c.expiryTimer != nil {
+			c.expiryTimer.Stop()
+		}
 		close(c.done)
 		_ = c.socket.Close()
 		c.hub.unregister(c)

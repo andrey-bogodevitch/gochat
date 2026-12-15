@@ -63,7 +63,7 @@ func newTestHTTPEnv(t *testing.T) *testHTTPEnv {
 	authHandler := auth.NewHandler(authSvc, "http://example.com", false)
 	mux := http.NewServeMux()
 	authRoutes := authHandler.Routes()
-	chat.NewHandler(svc, fs, 1<<20).Register(mux, authHandler.RequireUser)
+	chat.NewHandler(svc, fs, 1<<20, "https://chat.example.com").Register(mux, authHandler.RequireUser)
 	root := http.NewServeMux()
 	root.Handle("/api/auth/", authRoutes)
 	root.Handle("/api/admin/", authRoutes)
@@ -269,6 +269,17 @@ func TestChatHTTPOriginAndValidation(t *testing.T) {
 	env.handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("origin = %d", rec.Code)
+	}
+	// Behind a TLS-terminating proxy r.TLS is nil, but the configured public URL
+	// must still be accepted as same-origin.
+	proxyReq := httptest.NewRequest("POST", "http://example.com/api/conversations/1/messages", bytes.NewBufferString(`{"body":"through proxy"}`))
+	proxyReq.Header.Set("Content-Type", "application/json")
+	proxyReq.Header.Set("Origin", "https://chat.example.com")
+	proxyReq.AddCookie(adminCookie)
+	proxyRec := httptest.NewRecorder()
+	env.handler.ServeHTTP(proxyRec, proxyReq)
+	if proxyRec.Code != http.StatusOK {
+		t.Fatalf("proxy origin = %d %s", proxyRec.Code, proxyRec.Body.String())
 	}
 	if code := requestJSON(t, env.handler, "GET", "/api/conversations/notint/messages", adminCookie, nil).Code; code != http.StatusBadRequest {
 		t.Fatalf("bad id = %d", code)

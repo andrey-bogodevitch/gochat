@@ -18,7 +18,10 @@ const sessionCookieName = "gochat_session"
 
 type contextKey string
 
-const userContextKey contextKey = "auth.user"
+const (
+	userContextKey    contextKey = "auth.user"
+	sessionContextKey contextKey = "auth.session"
+)
 
 type Handler struct {
 	service         *Service
@@ -70,6 +73,11 @@ func NewHandler(service *Service, publicURL string, secureCookies bool) *Handler
 func UserFromContext(ctx context.Context) (User, bool) {
 	u, ok := ctx.Value(userContextKey).(User)
 	return u, ok
+}
+
+func SessionFromContext(ctx context.Context) (SessionContext, bool) {
+	s, ok := ctx.Value(sessionContextKey).(SessionContext)
+	return s, ok
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {
@@ -165,13 +173,17 @@ func (h *Handler) requireUser(next http.Handler) http.Handler {
 			writeError(w, ErrInvalidCredentials)
 			return
 		}
-		user, err := h.service.Authenticate(r.Context(), cookie.Value)
+		user, session, err := h.service.AuthenticateSession(r.Context(), cookie.Value)
 		if err != nil {
 			h.clearSessionCookie(w)
 			writeError(w, ErrInvalidCredentials)
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userContextKey, user)))
+		ctx := context.WithValue(r.Context(), userContextKey, user)
+		ctx = context.WithValue(ctx, sessionContextKey, SessionContext{
+			RawToken: cookie.Value, TokenHash: session.TokenHash, ExpiresAt: session.ExpiresAt,
+		})
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 

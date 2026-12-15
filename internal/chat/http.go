@@ -6,7 +6,6 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -18,13 +17,22 @@ type Handler struct {
 	service            *Service
 	files              AttachmentStore
 	maxMultipartMemory int64
+	publicURL          string
 }
 
-func NewHandler(service *Service, files AttachmentStore, maxMultipartMemory int64) *Handler {
+func NewHandler(service *Service, files AttachmentStore, maxMultipartMemory int64, publicURL ...string) *Handler {
 	if maxMultipartMemory <= 0 {
 		maxMultipartMemory = 1 << 20
 	}
-	return &Handler{service: service, files: files, maxMultipartMemory: maxMultipartMemory}
+	h := &Handler{service: service, files: files, maxMultipartMemory: maxMultipartMemory}
+	if len(publicURL) > 0 {
+		h.publicURL = strings.TrimRight(publicURL[0], "/")
+	}
+	return h
+}
+
+func (h *Handler) SetPublicURL(publicURL string) {
+	h.publicURL = strings.TrimRight(publicURL, "/")
 }
 
 func writeChatJSON(w http.ResponseWriter, status int, value any) {
@@ -80,17 +88,9 @@ func (h *Handler) sameOrigin(next http.Handler) http.Handler {
 			return
 		}
 		origin := r.Header.Get("Origin")
-		if origin != "" {
-			parsed, err := url.Parse(origin)
-			scheme := "http"
-			if r.TLS != nil {
-				scheme = "https"
-			}
-			if err != nil || parsed.Scheme == "" || parsed.Host == "" ||
-				!strings.EqualFold(parsed.Scheme+"://"+parsed.Host, scheme+"://"+r.Host) {
-				writeChatJSON(w, http.StatusForbidden, map[string]string{"error": "bad_origin"})
-				return
-			}
+		if origin != "" && !originAllowed(r, origin, h.publicURL) {
+			writeChatJSON(w, http.StatusForbidden, map[string]string{"error": "bad_origin"})
+			return
 		}
 		next.ServeHTTP(w, r)
 	})

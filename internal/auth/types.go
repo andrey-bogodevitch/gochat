@@ -60,6 +60,13 @@ type Session struct {
 	RevokedAt *time.Time `json:"-"`
 }
 
+// SessionContext ties a request or live WebSocket to its authenticated session.
+type SessionContext struct {
+	RawToken  string
+	TokenHash []byte
+	ExpiresAt time.Time
+}
+
 type ServiceConfig struct {
 	SessionTTL time.Duration
 	InviteTTL  time.Duration

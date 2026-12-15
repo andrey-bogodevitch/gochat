@@ -53,6 +53,21 @@ func (r *ChatRepo) CreateMessage(ctx context.Context, actorID, conversationID in
 	if err := checkActiveMemberTx(ctx, tx, actorID, conversationID); err != nil {
 		return chat.Message{}, nil, false, err
 	}
+	var conversationType string
+	if err := tx.QueryRowContext(ctx, `SELECT type FROM conversations WHERE id = ?`, conversationID).Scan(&conversationType); err != nil {
+		return chat.Message{}, nil, false, chat.ErrNotFound
+	}
+	if conversationType == string(chat.ConversationDirect) {
+		var activePeers int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM conversation_members cm
+			JOIN users u ON u.id = cm.user_id
+			WHERE cm.conversation_id = ? AND cm.user_id != ? AND u.active = 1`, conversationID, actorID).Scan(&activePeers); err != nil {
+			return chat.Message{}, nil, false, err
+		}
+		if activePeers != 1 {
+			return chat.Message{}, nil, false, chat.ErrForbidden
+		}
+	}
 	if input.ClientKey != "" {
 		var existingHash string
 		var messageID sql.NullInt64
@@ -67,11 +82,15 @@ func (r *ChatRepo) CreateMessage(ctx context.Context, actorID, conversationID in
 				return chat.Message{}, nil, false, chat.ErrNotFound
 			}
 			_ = tx.Rollback()
-			msg, err := r.messageByID(ctx, messageID.Int64)
+			replayCtx := context.WithoutCancel(ctx)
+			msg, err := r.messageByID(replayCtx, messageID.Int64)
 			if err != nil {
 				return chat.Message{}, nil, false, err
 			}
-			recipients, err := r.Members(ctx, conversationID)
+			if msg.ConversationID != conversationID {
+				return chat.Message{}, nil, false, chat.ErrConflict
+			}
+			recipients, err := r.Members(replayCtx, conversationID)
 			return msg, recipients, false, err
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
@@ -90,8 +109,7 @@ func (r *ChatRepo) CreateMessage(ctx context.Context, actorID, conversationID in
 	if maxQuota > 0 && len(input.Attachments) > 0 {
 		var used int64
 		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(a.size), 0) FROM attachments a
-			JOIN messages m ON m.id = a.message_id
-			WHERE a.owner_id = ? AND m.deleted_at IS NULL`, actorID).Scan(&used); err != nil {
+			WHERE a.owner_id = ?`, actorID).Scan(&used); err != nil {
 			return chat.Message{}, nil, false, err
 		}
 		var incoming int64
@@ -140,7 +158,7 @@ func (r *ChatRepo) CreateMessage(ctx context.Context, actorID, conversationID in
 	if err := tx.Commit(); err != nil {
 		return chat.Message{}, nil, false, err
 	}
-	msg, err := r.messageByID(ctx, messageID)
+	msg, err := r.messageByID(context.WithoutCancel(ctx), messageID)
 	if err != nil {
 		return chat.Message{}, nil, false, err
 	}
@@ -190,7 +208,7 @@ func (r *ChatRepo) UpdateMessage(ctx context.Context, actorID, conversationID, m
 	if err := tx.Commit(); err != nil {
 		return chat.Message{}, nil, err
 	}
-	msg, err := r.messageByID(ctx, messageID)
+	msg, err := r.messageByID(context.WithoutCancel(ctx), messageID)
 	return msg, recipients, err
 }
 
@@ -227,8 +245,19 @@ func (r *ChatRepo) DeleteMessage(ctx context.Context, actorID, conversationID, m
 	if err := tx.Commit(); err != nil {
 		return chat.Message{}, nil, err
 	}
-	msg, err := r.messageByID(ctx, messageID)
-	return msg, recipients, err
+	detached := context.WithoutCancel(ctx)
+	msg, err := r.messageByID(detached, messageID)
+	if err != nil {
+		return chat.Message{}, nil, err
+	}
+	if msg.DeletedAt != nil {
+		attachments, err := r.messageAttachments(detached, messageID)
+		if err != nil {
+			return chat.Message{}, nil, err
+		}
+		msg.Attachments = attachments
+	}
+	return msg, recipients, nil
 }
 
 func validateEmoji(emoji string) error {
@@ -271,7 +300,7 @@ func (r *ChatRepo) AddReaction(ctx context.Context, actorID, conversationID, mes
 	if err := tx.Commit(); err != nil {
 		return chat.Message{}, nil, err
 	}
-	msg, err := r.messageByID(ctx, messageID)
+	msg, err := r.messageByID(context.WithoutCancel(ctx), messageID)
 	return msg, recipients, err
 }
 
@@ -304,7 +333,7 @@ func (r *ChatRepo) RemoveReaction(ctx context.Context, actorID, conversationID, 
 	if err := tx.Commit(); err != nil {
 		return chat.Message{}, nil, err
 	}
-	msg, err := r.messageByID(ctx, messageID)
+	msg, err := r.messageByID(context.WithoutCancel(ctx), messageID)
 	return msg, recipients, err
 }
 
@@ -328,20 +357,49 @@ func (r *ChatRepo) AttachmentForUser(ctx context.Context, actorID, attachmentID 
 	return a, nil
 }
 
-func (r *ChatRepo) DeletedAttachmentKeys(ctx context.Context) ([]string, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT a.storage_key FROM attachments a
-		JOIN messages m ON m.id = a.message_id WHERE m.deleted_at IS NOT NULL`)
+func (r *ChatRepo) messageAttachments(ctx context.Context, messageID int64) ([]chat.Attachment, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT id, message_id, owner_id, storage_key, original_name, mime, size, sha256, created_at
+		FROM attachments WHERE message_id = ? ORDER BY id`, messageID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var keys []string
+	var out []chat.Attachment
 	for rows.Next() {
-		var key string
-		if err := rows.Scan(&key); err != nil {
+		var a chat.Attachment
+		var created string
+		if err := rows.Scan(&a.ID, &a.MessageID, &a.OwnerID, &a.StorageKey, &a.Name, &a.MIME, &a.Size, &a.SHA256, &created); err != nil {
 			return nil, err
 		}
-		keys = append(keys, key)
+		a.Inline = inlineMIME(a.MIME)
+		a.CreatedAt = parseTime(created)
+		out = append(out, a)
 	}
-	return keys, rows.Err()
+	return out, rows.Err()
+}
+
+func (r *ChatRepo) DeletedAttachments(ctx context.Context) ([]chat.Attachment, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT a.id, a.message_id, a.owner_id, a.storage_key, a.original_name, a.mime, a.size, a.sha256, a.created_at
+		FROM attachments a JOIN messages m ON m.id = a.message_id WHERE m.deleted_at IS NOT NULL ORDER BY a.id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []chat.Attachment
+	for rows.Next() {
+		var a chat.Attachment
+		var created string
+		if err := rows.Scan(&a.ID, &a.MessageID, &a.OwnerID, &a.StorageKey, &a.Name, &a.MIME, &a.Size, &a.SHA256, &created); err != nil {
+			return nil, err
+		}
+		a.Inline = inlineMIME(a.MIME)
+		a.CreatedAt = parseTime(created)
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+func (r *ChatRepo) DeleteAttachmentRow(ctx context.Context, attachmentID int64) error {
+	_, err := r.db.ExecContext(ctx, `DELETE FROM attachments WHERE id = ?`, attachmentID)
+	return err
 }

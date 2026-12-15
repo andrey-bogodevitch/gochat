@@ -158,5 +158,6 @@ type Repository interface {
 	AddReaction(ctx context.Context, actorID, conversationID, messageID int64, emoji string, now time.Time) (Message, []int64, error)
 	RemoveReaction(ctx context.Context, actorID, conversationID, messageID int64, emoji string, now time.Time) (Message, []int64, error)
 	AttachmentForUser(ctx context.Context, actorID, attachmentID int64) (Attachment, error)
-	DeletedAttachmentKeys(ctx context.Context) ([]string, error)
+	DeletedAttachments(ctx context.Context) ([]Attachment, error)
+	DeleteAttachmentRow(ctx context.Context, attachmentID int64) error
 }

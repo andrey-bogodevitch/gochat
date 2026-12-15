@@ -67,8 +67,10 @@ func (s *Service) validateMessageBody(body string) error {
 	return nil
 }
 
-func (s *Service) requestHash(input MessageInput) string {
+func (s *Service) requestHash(conversationID int64, input MessageInput) string {
 	h := sha256.New()
+	h.Write([]byte(strconv.FormatInt(conversationID, 10)))
+	h.Write([]byte{0})
 	h.Write([]byte(input.Body))
 	h.Write([]byte{0})
 	if input.ReplyToID != nil {
@@ -114,7 +116,7 @@ func (s *Service) CreateMessage(ctx context.Context, actorID, conversationID int
 			return Message{}, ErrValidation
 		}
 	}
-	msg, recipients, created, err := s.repo.CreateMessage(ctx, actorID, conversationID, input, s.requestHash(input), s.limits.UserQuota, s.now().UTC())
+	msg, recipients, created, err := s.repo.CreateMessage(ctx, actorID, conversationID, input, s.requestHash(conversationID, input), s.limits.UserQuota, s.now().UTC())
 	if err != nil {
 		s.cleanupKeys(ctx, input.Attachments)
 		return Message{}, err
@@ -145,11 +147,15 @@ func (s *Service) DeleteMessage(ctx context.Context, actorID, conversationID, me
 	if err != nil {
 		return Message{}, err
 	}
+	detached := context.WithoutCancel(ctx)
 	if s.files != nil {
 		for _, a := range msg.Attachments {
-			_ = s.files.Delete(ctx, a.StorageKey)
+			if err := s.files.Delete(detached, a.StorageKey); err == nil || os.IsNotExist(err) {
+				_ = s.repo.DeleteAttachmentRow(detached, a.ID)
+			}
 		}
 	}
+	msg.Attachments = []Attachment{}
 	s.emit(ctx, EventMessageDeleted, conversationID, map[string]any{"message": msg}, recipients)
 	return msg, nil
 }
@@ -222,14 +228,22 @@ func (s *Service) CleanupAttachments(ctx context.Context) error {
 	if s.files == nil {
 		return nil
 	}
-	keys, err := s.repo.DeletedAttachmentKeys(ctx)
+	attachments, err := s.repo.DeletedAttachments(ctx)
 	if err != nil {
 		return err
 	}
-	for _, key := range keys {
-		if err := s.files.Delete(ctx, key); err != nil && !os.IsNotExist(err) {
-			return err
+	var firstErr error
+	for _, a := range attachments {
+		if err := s.files.Delete(ctx, a.StorageKey); err != nil && !os.IsNotExist(err) {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
 		}
+		_ = s.repo.DeleteAttachmentRow(ctx, a.ID)
+	}
+	if firstErr != nil {
+		return firstErr
 	}
 	return s.files.Cleanup(ctx)
 }

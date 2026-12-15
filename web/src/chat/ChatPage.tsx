@@ -41,6 +41,7 @@ export function ChatPage() {
   const conversationType = selected?.type ?? (selectedID === 1 ? 'general' : 'direct')
   const other = conversationType === 'direct' ? selected?.members.find((m) => m.id !== user.id) : undefined
   const title = conversationType === 'general' ? 'Общая комната' : (other?.display_name ?? 'Личный диалог')
+  const directPeerInactive = conversationType === 'direct' && Boolean(other && !other.active)
   const typingNames = chat.typingUserIDs.map((id) => allMembers.find((m) => m.id === id)?.display_name ?? 'Участник')
   const connectionLabel = chat.connectionStatus === 'open' ? 'на связи' : chat.connectionStatus === 'reconnecting' ? 'переподключение…' : 'подключение…'
 
@@ -92,6 +93,7 @@ export function ChatPage() {
           )}
         </header>
         <TypingIndicator names={typingNames} />
+        {directPeerInactive && <p className="error banner" role="status">Пользователь отключён — отправка новых сообщений недоступна</p>}
         {chat.error && <p className="error banner" role="alert">{chat.error}</p>}
         <MessageList
           messages={chat.messages}
@@ -110,6 +112,7 @@ export function ChatPage() {
           onRetry={chat.retryMessage}
         />
         <Composer
+          disabled={directPeerInactive}
           replyTo={replyTo}
           onCancelReply={() => setReplyTo(null)}
           onSend={async (input) => {

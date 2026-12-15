@@ -56,17 +56,21 @@ func NewApp(ctx context.Context, cfg config.Config) (*App, error) {
 		TypingTimeout:      time.Duration(cfg.Chat.TypingTimeout),
 	}
 	chatService := chat.NewService(chatRepo, nil, files, limits)
-	hub := chat.NewHub(chatService, cfg.Chat.MessageBufferSize, cfg.Chat.MaxMessageSize)
+	hub := chat.NewHub(chatService, cfg.Chat.MessageBufferSize, cfg.Chat.MaxMessageSize, cfg.Server.PublicURL)
 	authService := auth.NewService(authRepo, hub, auth.ServiceConfig{
 		SessionTTL: time.Duration(cfg.Auth.SessionTTL),
 		InviteTTL:  time.Duration(cfg.Auth.InviteTTL),
+	})
+	hub.SetSessionValidator(func(ctx context.Context, rawToken string) error {
+		_, err := authService.Authenticate(ctx, rawToken)
+		return err
 	})
 	if err := chatService.CleanupAttachments(ctx); err != nil {
 		db.Close()
 		return nil, err
 	}
 	authHandler := auth.NewHandler(authService, cfg.Server.PublicURL, cfg.Server.SecureCookies)
-	chatHandler := chat.NewHandler(chatService, files, 1<<20)
+	chatHandler := chat.NewHandler(chatService, files, 1<<20, cfg.Server.PublicURL)
 
 	mux := http.NewServeMux()
 	authRoutes := authHandler.Routes()

@@ -158,7 +158,7 @@ func TestMessageServiceCommands(t *testing.T) {
 
 func TestMessageIdempotency(t *testing.T) {
 	ctx := context.Background()
-	svc, _, pub, admin, _, _ := testService(t)
+	svc, _, pub, admin, bob, _ := testService(t)
 	before := pub.count(chat.EventMessageCreated)
 	first, err := svc.CreateMessage(ctx, admin.ID, 1, chat.MessageInput{Body: "same", ClientKey: "key-1"})
 	if err != nil {
@@ -173,6 +173,16 @@ func TestMessageIdempotency(t *testing.T) {
 	}
 	if _, err := svc.CreateMessage(ctx, admin.ID, 1, chat.MessageInput{Body: "changed", ClientKey: "key-1"}); !errors.Is(err, chat.ErrConflict) {
 		t.Fatalf("conflicting replay err = %v", err)
+	}
+	direct, err := svc.DirectConversation(ctx, admin.ID, bob.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateMessage(ctx, admin.ID, direct.ID, chat.MessageInput{Body: "same", ClientKey: "key-1"}); !errors.Is(err, chat.ErrConflict) {
+		t.Fatalf("cross-conversation replay err = %v", err)
+	}
+	if pub.count(chat.EventMessageCreated) != before+1 {
+		t.Fatalf("replay published an event")
 	}
 }
 

@@ -13,8 +13,8 @@ Branch: `feature/team-chat`
 - [x] Task 5: Conversation, membership, history and read repository — SQLite integration/race tests passed
 - [x] Task 6: Message commands, reactions and post-commit events — real SQLite service tests, idempotency concurrency passed
   - Ruling: Tasks 5 and 6 share chat types and are committed together to keep every commit buildable.
-- [ ] Task 7: Private attachment storage and multipart creation
-- [ ] Task 8: Chat REST API
+- [x] Task 7: Private attachment storage and multipart creation — file validation, auth, quota tests passed
+- [x] Task 8: Chat REST API — HTTP conversation/message/multipart/authorization/origin tests passed
 - [ ] Task 9: Authenticated realtime hub, presence and typing
 - [ ] Task 10: Server composition, SPA hosting and graceful shutdown
 - [ ] Task 11: React scaffold, typed API and authentication

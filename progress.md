@@ -17,12 +17,13 @@ Branch: `feature/team-chat`
 - [x] Task 8: Chat REST API — HTTP conversation/message/multipart/authorization/origin tests passed
 - [x] Task 9: Authenticated realtime hub, presence and typing — websocket delivery, presence, typing, disconnect/auth tests passed
 - [x] Task 10: Server composition, SPA hosting and graceful shutdown — full backend `go vet ./... && go test -race ./...` passed; legacy in-memory room removed
-- [ ] Task 11: React scaffold, typed API and authentication
-- [ ] Task 12: React administration
-- [ ] Task 13: Conversation navigation, history and reconnect sync
-- [ ] Task 14: Composer, safe Markdown, edit/delete and replies
-- [ ] Task 15: Attachments and reactions UI
-- [ ] Task 16: Presence, typing, unread/read and notifications
+- [x] Task 11: React scaffold, typed API and authentication — auth tests passed, production build passed
+- [x] Task 12: React administration — invite/revoke/deactivate/non-admin tests passed
+- [x] Task 13: Conversation navigation, history and reconnect sync — pagination/direct/reconnect tests passed
+- [x] Task 14: Composer, safe Markdown, edit/delete and replies — optimistic retry/edit/reply/delete/safe-markdown tests passed
+- [x] Task 15: Attachments and reactions UI — upload/draft-loss/attachment/reaction idempotency tests passed
+- [x] Task 16: Presence, typing, unread/read and hidden-tab notification tests passed
+  - Ruling: Tasks 11–16 share the React app entrypoints and test utilities, so they are committed together to keep every commit buildable.
 - [ ] Task 17: End-to-end acceptance, operations and final review
 
 ## Execution log

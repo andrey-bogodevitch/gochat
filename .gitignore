@@ -25,4 +25,13 @@ go.work.sum
 
 # env file
 .env
+.env.*
+
+# runtime data and local build output
+/data/
+/gochat
+*.db
+*.db-wal
+*.db-shm
+.DS_Store
 

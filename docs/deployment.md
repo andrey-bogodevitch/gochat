@@ -20,6 +20,25 @@ go build -o gochat ./cmd/gochat
 
 Сервер корректно обрабатывает SIGINT/SIGTERM: останавливает приём HTTP-запросов, закрывает WebSocket-соединения и соединение с SQLite.
 
+## Docker
+
+```bash
+docker build -t gochat .
+docker volume create gochat-data
+
+# Один раз: создать первого администратора (нужен TTY для скрытого ввода пароля)
+docker run --rm -it -v gochat-data:/app/data gochat -create-admin
+
+# Запуск с конфигом из репозитория
+docker run -d --name gochat --restart unless-stopped \
+  -p 8080:8080 \
+  -v gochat-data:/app/data \
+  -v "$PWD/config.yaml:/app/config.yaml:ro" \
+  gochat
+```
+
+Образ собирает frontend и Go-бинарник в отдельных стадиях, в runtime остаётся Alpine. Рабочий каталог — `/app`: конфиг читается из `/app/config.yaml`, SPA — из `/app/web/dist`, а SQLite и вложения — из `/app/data`. Контейнер работает под пользователем `gochat` (UID/GID 10001); для bind mount каталога данных ему нужны права на запись. Для production смонтируйте свой `config.yaml` с `server.addr: ":8080"`, внешним `server.public_url` и `server.secure_cookies: true`, а пути `database.path` и `storage.uploads_dir` держите внутри `/app/data`.
+
 ## HTTPS и WebSocket
 
 Production должен работать за reverse proxy с TLS-терминацией (например, nginx или Caddy), который проксирует и обычные запросы, и WebSocket upgrade на адрес Go-сервера.

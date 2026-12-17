@@ -21,6 +21,28 @@ go run ./cmd/gochat
 
 Откройте http://localhost:8080. Администратор входит под созданным логином и в разделе «Администрирование» создаёт одноразовую ссылку-приглашение.
 
+## Запуск в Docker
+
+Требуется Docker. Из корня репозитория:
+
+```bash
+# 1. Собрать образ (frontend и backend собираются внутри)
+docker build -t gochat .
+
+# 2. Создать том для БД и вложений и один раз создать администратора
+docker volume create gochat-data
+docker run --rm -it -v gochat-data:/app/data gochat -create-admin
+
+# 3. Запустить сервер на http://localhost:8080
+docker run -d --name gochat --restart unless-stopped \
+  -p 8080:8080 \
+  -v gochat-data:/app/data \
+  -v "$PWD/config.yaml:/app/config.yaml:ro" \
+  gochat
+```
+
+Образ слушает порт 8080 и хранит SQLite и вложения в `/app/data`; конфиг монтируется из текущего каталога. Для production используйте свой `config.yaml` с внешним `public_url`, `secure_cookies: true` и `server.addr: ":8080"` — подробности в `docs/deployment.md`.
+
 ## Разработка
 
 Запустите backend на `:8080`, затем Vite с проксированием `/api` и `/ws`:

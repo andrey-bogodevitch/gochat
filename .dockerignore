@@ -1,0 +1,15 @@
+.git
+.gitignore
+.idea
+data
+AGENTS.md
+docs
+progress.md
+web/node_modules
+web/dist
+web/test-results
+web/playwright-report
+web/.vite
+web/*.tsbuildinfo
+web/e2e
+web/playwright.config.ts

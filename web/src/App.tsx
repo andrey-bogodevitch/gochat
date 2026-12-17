@@ -39,8 +39,8 @@ export function AppRoutes() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/admin" element={<ProtectedRoute adminOnly><Header /><AdminPage /></ProtectedRoute>} />
-      <Route path="/chat/:kind" element={<ProtectedRoute><Header /><ChatPage /></ProtectedRoute>} />
-      <Route path="/chat/direct/:conversationId" element={<ProtectedRoute><Header /><ChatPage /></ProtectedRoute>} />
+      <Route path="/chat/:kind" element={<ProtectedRoute><ChatPage /></ProtectedRoute>} />
+      <Route path="/chat/direct/:conversationId" element={<ProtectedRoute><ChatPage /></ProtectedRoute>} />
       <Route path="/" element={<Navigate to="/chat/general" replace />} />
       <Route path="*" element={<Navigate to="/chat/general" replace />} />
     </Routes>

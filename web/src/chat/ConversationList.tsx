@@ -17,8 +17,9 @@ export function ConversationList({ conversations, allMembers, currentUserID, sel
   const general = conversations.find((c) => c.type === 'general')
   const directs = conversations.filter((c) => c.type === 'direct')
   return (
-    <aside className="sidebar" aria-label="Диалоги и участники">
+    <aside className="sidebar-content" aria-label="Диалоги и участники">
       <nav aria-label="Диалоги">
+        <h2 className="section-title">Каналы</h2>
         <button
           type="button"
           className={`conversation-link ${selectedID === (general?.id ?? 1) ? 'selected' : ''}`}
@@ -26,9 +27,11 @@ export function ConversationList({ conversations, allMembers, currentUserID, sel
           aria-current={selectedID === (general?.id ?? 1) ? 'page' : undefined}
           onClick={() => general && onSelect(general)}
         >
+          <span className="hash" aria-hidden="true">#</span>
           <span>Общая комната</span>
           {general && general.unread_count > 0 && <span className="badge" aria-label={`Непрочитанных: ${general.unread_count}`}>{general.unread_count}</span>}
         </button>
+        <h2 className="section-title">Личные сообщения</h2>
         {directs.map((conversation) => {
           const peer = peerOf(conversation, currentUserID)
           if (!peer) return null
@@ -49,7 +52,7 @@ export function ConversationList({ conversations, allMembers, currentUserID, sel
         })}
       </nav>
       <section aria-labelledby="members-title">
-        <h2 id="members-title">Участники</h2>
+        <h2 id="members-title" className="section-title">Участники</h2>
         <ul className="member-list">
           {allMembers.filter((member) => member.id !== currentUserID).map((member) => (
             <li key={member.id}>

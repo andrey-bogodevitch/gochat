@@ -61,27 +61,37 @@ export function Composer({ replyTo, onCancelReply, onSend, onTyping, disabled }:
           <button type="button" onClick={onCancelReply} aria-label="Отменить ответ">×</button>
         </div>
       )}
-      {preview ? (
-        <div className="composer-preview" aria-label="Предпросмотр сообщения">
-          {body ? <Markdown>{body}</Markdown> : <p className="muted">Нет текста</p>}
-        </div>
-      ) : (
-        <textarea
-          aria-label="Текст сообщения"
-          placeholder="Напишите сообщение…"
-          value={body}
-          disabled={disabled}
-          onChange={(e) => {
-            setBody(e.target.value)
-            if (e.target.value.trim()) onTyping()
-          }}
-          rows={3}
-        />
-      )}
-      <div className="composer-row">
-        <button type="button" onClick={() => setPreview((p) => !p)}>{preview ? 'Редактировать' : 'Предпросмотр'}</button>
+      <div className="composer-box">
         <AttachmentPicker files={files} onChange={setFiles} disabled={disabled || sending} />
-        <button type="submit" disabled={disabled || sending}>{sending ? 'Отправляем…' : 'Отправить'}</button>
+        {preview ? (
+          <div className="composer-preview" aria-label="Предпросмотр сообщения">
+            {body ? <Markdown>{body}</Markdown> : <p className="muted">Нет текста</p>}
+          </div>
+        ) : (
+          <textarea
+            aria-label="Текст сообщения"
+            placeholder="Написать в общую комнату…"
+            value={body}
+            disabled={disabled}
+            onChange={(e) => {
+              setBody(e.target.value)
+              if (e.target.value.trim()) onTyping()
+            }}
+            rows={1}
+          />
+        )}
+        <button
+          type="button"
+          className="icon-btn preview-btn"
+          aria-label={preview ? 'Редактировать' : 'Предпросмотр'}
+          title={preview ? 'Редактировать' : 'Предпросмотр'}
+          aria-pressed={preview}
+          onClick={() => setPreview((p) => !p)}
+        >Aa</button>
+        <button type="submit" className="send-btn" disabled={disabled || sending} aria-label={sending ? 'Отправляем…' : 'Отправить'}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5" /><polyline points="5 12 12 5 19 12" /></svg>
+          <span className="send-label">{sending ? 'Отправляем…' : 'Отправить'}</span>
+        </button>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
     </form>

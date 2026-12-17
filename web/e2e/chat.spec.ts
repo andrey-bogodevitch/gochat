@@ -77,6 +77,8 @@ test('end-to-end team chat flow', async ({ browser }) => {
     await expect(bobPage.locator('article img[alt="pic.png"]').last()).toBeVisible()
 
     const bobPhotoArticle = bobPage.getByRole('article').filter({ hasText: 'photo' }).last()
+    await bobPhotoArticle.hover()
+    await bobPhotoArticle.getByRole('button', { name: 'Реакция' }).click()
     await bobPhotoArticle.getByRole('button', { name: /Поставить реакцию 👍/ }).click()
     await expect(bobPhotoArticle.getByRole('button', { name: /Убрать реакцию 👍/ })).toBeVisible()
 

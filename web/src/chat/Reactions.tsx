@@ -1,6 +1,6 @@
 import type { Reaction } from '../api/types'
 
-const QUICK = ['👍', '❤️', '😀', '🎉']
+export const QUICK_REACTIONS = ['👍', '❤️', '😀', '🎉']
 
 export function Reactions({ reactions, currentUserID, onToggle }: {
   reactions: Reaction[]
@@ -13,11 +13,10 @@ export function Reactions({ reactions, currentUserID, onToggle }: {
     users.push(reaction.user_id)
     grouped.set(reaction.emoji, users)
   }
-  const emojis = Array.from(new Set([...QUICK, ...grouped.keys()]))
+  if (grouped.size === 0) return null
   return (
     <div className="reactions" aria-label="Реакции">
-      {emojis.map((emoji) => {
-        const users = grouped.get(emoji) ?? []
+      {Array.from(grouped.entries()).map(([emoji, users]) => {
         const mine = users.includes(currentUserID)
         return (
           <button
@@ -29,7 +28,7 @@ export function Reactions({ reactions, currentUserID, onToggle }: {
             title={users.length > 0 ? `Пользователей: ${users.length}` : undefined}
             onClick={() => onToggle(emoji)}
           >
-            <span>{emoji}</span>{users.length > 0 && <span className="reaction-count">{users.length}</span>}
+            <span>{emoji}</span><span className="reaction-count">{users.length}</span>
           </button>
         )
       })}
